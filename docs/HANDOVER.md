@@ -7,7 +7,7 @@
 | Data ingestion script | `scripts/download_data.py` |
 | Exploratory notebook | `notebooks/01_eda.ipynb` |
 | Modelling notebooks (baseline, features, comparison) | `notebooks/02_*.ipynb` to `04_*.ipynb` |
-| Trained model (pickle) | `models/best_model.pkl` |
+| Trained model (pickle) | `models/model_best.pkl` |
 | FastAPI service with `/predict` | `app/main.py` |
 | Live deployment | https://pure-drop-milk-price.onrender.com |
 | Model card | `docs/MODEL_CARD.md` |

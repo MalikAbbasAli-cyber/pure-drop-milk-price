@@ -2,26 +2,26 @@
 
 POST /predict takes the date to forecast and the most recent daily prices,
 builds the same features used in training (notebooks/03), and returns the
-predicted price from the saved model (models/best_model.pkl).
+predicted price from the saved model (models/model_best.pkl).
 """
-import pickle
 from datetime import date as Date
 from pathlib import Path
 
+import joblib
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "best_model.pkl"
+MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "model_best.pkl"
 # day_num in training = days since the first record of the dataset
 BASE_DATE = pd.Timestamp("2022-01-01")
 MIN_HISTORY = 30  # the longest lag / rolling window used by the model
 
-with open(MODEL_PATH, "rb") as f:
-    BUNDLE = pickle.load(f)
-MODEL = BUNDLE["model"]
-FEATURES = BUNDLE["features"]
+MODEL = joblib.load(MODEL_PATH)  # sklearn Pipeline saved by scripts/compare_models.py
+MODEL_NAME = MODEL.steps[-1][1].__class__.__name__  # e.g. "Ridge"
+FEATURES = ["day_num", "month", "dayofweek", "dayofyear", "sin_year", "cos_year",
+            "lag_1", "lag_7", "lag_30", "roll_mean_7", "roll_mean_30"]
 
 app = FastAPI(
     title="PureDrop Milk Price API",
@@ -88,7 +88,7 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model": BUNDLE["model_name"]}
+    return {"status": "ok", "model": MODEL_NAME}
 
 
 @app.post("/predict", response_model=PredictResponse)
@@ -102,4 +102,4 @@ def predict(req: PredictRequest):
         raise HTTPException(status_code=422, detail="Prices must be positive numbers.")
     X = build_features(req.date, req.recent_prices)
     pred = float(MODEL.predict(X)[0])
-    return PredictResponse(date=req.date, predicted_price=round(pred, 4), model=BUNDLE["model_name"])
+    return PredictResponse(date=req.date, predicted_price=round(pred, 4), model=MODEL_NAME)

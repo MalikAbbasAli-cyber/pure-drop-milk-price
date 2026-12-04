@@ -5,7 +5,7 @@
 |---|---|
 | Name | PureDrop milk price forecaster |
 | Type | Ridge regression (scikit-learn 1.9.1), with standardised inputs |
-| File | `models/best_model.pkl` (a dict holding the model, feature list, test metrics and training end date) |
+| File | `models/model_best.pkl` (a scikit-learn Pipeline saved with joblib; the feature list is in `app/main.py`) |
 | Task | Regression: predict the selling price for one delivery date |
 | Author | Malik Abbas Ali (Ezitech internship) |
 | Trained through | 2025-11-18 (the training split; the last 20% of the data was held out) |
@@ -51,7 +51,7 @@ Prices are in the units of the dataset (synthetic, no currency).
 - **The trend is linear.** `day_num` extends the trend in a straight line, so forecasts far beyond the training period become less reliable.
 - **No handling of shocks** (holidays, supply disruptions, promotions); none of these were in the data.
 - **Inputs are trusted.** The API checks that at least 30 positive prices are supplied but cannot tell whether they are correct or in date order.
-- **Pickle file:** only load `best_model.pkl` from a source you trust, and use the pinned scikit-learn version (1.9.1) to avoid load errors.
+- **Pickle file:** only load `model_best.pkl` from a source you trust, and use the pinned scikit-learn version (1.9.1) to avoid load errors.
 
 ## Maintenance
 See `docs/USAGE_GUIDE.md` for how to retrain. The date `2022-01-01` used for `day_num` is set in `app/main.py` (`BASE_DATE`) and must match the first date in the training data if the dataset changes.

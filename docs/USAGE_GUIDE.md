@@ -55,7 +55,7 @@ Open http://127.0.0.1:8000/docs. Run the tests with `pip install pytest httpx` t
 ## 4. Swap in PureDrop's real data and retrain
 1. Create `data/milk_prices.csv` with two columns: `date` (YYYY-MM-DD, one row per day) and `price`. Fill or remove missing days first: the lag features assume consecutive days.
 2. If the first date is not 2022-01-01, update `BASE_DATE` in `app/main.py`.
-3. Run `notebooks/03_time_series_features.ipynb` (creates `data/milk_features.csv`), then `notebooks/04_model_comparison.ipynb` (compares models and saves `models/best_model.pkl`).
+3. Run `python scripts/make_features.py` (creates `data/milk_features.csv`), then `python scripts/compare_models.py` (compares the models with cross-validation and saves the winner to `models/model_best.pkl`). The notebooks `03` and `04` show the same steps with plots.
 4. Check the new scores in the notebook output, then run `pytest -q`.
 5. Commit and push. Render redeploys automatically from the `main` branch.
 

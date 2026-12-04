@@ -38,12 +38,16 @@ pure-drop-milk-price/
 ├── models/
 │   ├── model_baseline.pkl     # Task 2 baseline (linear regression)
 │   ├── model_fe.pkl           # Task 3 feature-engineered model
-│   ├── best_model.pkl         # selected model + feature list
+│   ├── model_best.pkl         # Task 4: best model (Ridge), used by the API
 │   └── model_comparison.csv   # CV and test scores for all models
 ├── scripts/
 │   ├── download_data.py       # fetches data and saves the CSV
 │   ├── train_baseline.py      # trains and saves the baseline, prints RMSE
 │   ├── feature_engineering.py # adds features, trains model_fe.pkl, compares RMSE
+│   ├── make_features.py       # builds data/milk_features.csv (11 features)
+│   ├── train_random_forest.py # RandomForest with 5-fold CV
+│   ├── train_gradient_boosting.py # GradientBoosting with 5-fold CV
+│   ├── compare_models.py      # compares models, saves model_best.pkl
 │   └── example_request.py     # sample API client
 └── notebooks/
     ├── 01_eda.ipynb           # summary stats + price-over-time plots
@@ -122,21 +126,45 @@ an RMSE of about 0.0102, and extra lag and rolling features did not improve on t
 enriched file from that notebook (`data/milk_features.csv`) is used in Task 4.
 
 ## Model comparison (Task 4)
-Selection by 5-fold `TimeSeriesSplit` cross-validation on the training period only;
-test scores reported once afterwards.
+Three scripts, run from the project root:
 
-| Model | CV RMSE | Test MAE | Test RMSE | Test R2 |
-|-------|---------|----------|-----------|---------|
-| **Ridge (selected)** | 0.0136 | 0.0081 | 0.0103 | 0.8552 |
-| Random Forest | 0.0177 | 0.0127 | 0.0158 | 0.6575 |
-| Gradient Boosting | 0.0190 | 0.0135 | 0.0168 | 0.6139 |
-| Linear Regression | 0.0201 | 0.0082 | 0.0103 | 0.8541 |
-| HistGradientBoosting | 0.0226 | 0.0128 | 0.0160 | 0.6474 |
+| Script | What it does |
+|--------|--------------|
+| `scripts/make_features.py` | builds the engineered dataset `data/milk_features.csv` (11 features) |
+| `scripts/train_random_forest.py` | trains a `RandomForestRegressor`: 5-fold CV mean RMSE and test RMSE |
+| `scripts/train_gradient_boosting.py` | trains a `GradientBoostingRegressor`: 5-fold CV mean RMSE and test RMSE |
+| `scripts/compare_models.py` | 5-fold CV for all models, picks the lowest mean RMSE, fits it on the full training data and saves it to `models/model_best.pkl` |
 
-Ridge was selected on cross-validation; on the test period it is essentially tied
-with plain Linear Regression. Tree-based models did worse because they cannot
-extrapolate the upward price trend beyond the range seen in training. Results
-come from synthetic data and should be re-checked on real data.
+**Method.** Chronological 80/20 split (no shuffling). The 5 folds use `TimeSeriesSplit`:
+each fold trains on the past and validates on the following block, so no model sees
+the future. The best model is chosen on the **mean CV RMSE of the training period
+only**; the test period is scored once afterwards for reporting.
+
+| Model | CV RMSE (mean) | CV RMSE (std) | Test RMSE | Test R2 |
+|-------|----------------|---------------|-----------|---------|
+| **Ridge (selected, `model_best.pkl`)** | **0.0136** | 0.0066 | 0.0103 | 0.8552 |
+| Random Forest | 0.0177 | 0.0045 | 0.0158 | 0.6575 |
+| Gradient Boosting | 0.0190 | 0.0090 | 0.0168 | 0.6139 |
+| Linear Regression | 0.0201 | 0.0195 | 0.0103 | 0.8541 |
+| HistGradientBoosting | 0.0226 | 0.0134 | 0.0160 | 0.6474 |
+
+(Full table: `models/model_comparison.csv`. Ridge and HistGradientBoosting are extra
+candidates beyond the required Linear, Random Forest and Gradient Boosting.)
+
+**Why Ridge was selected.**
+- It has the **lowest mean cross-validation RMSE** (0.0136), the selection rule for this task.
+- It is also the most stable linear model: its CV error varies far less between folds
+  (std 0.0066) than plain Linear Regression (std 0.0195). The features are strongly
+  correlated (lags and rolling means), and Ridge's regularisation copes with that better.
+- On the test period Ridge and plain Linear Regression score almost the same (RMSE 0.0103),
+  so the practical gap between them is small.
+- Among the required models, Random Forest had the lowest mean CV RMSE (0.0177), but it
+  does clearly worse on the newest data (test RMSE 0.0158). Tree models cannot
+  extrapolate: prices trend upward, so in the test period they predict too low.
+  Linear models extend the trend naturally.
+
+This is a result about this data (a steady trend plus a clean seasonal curve). It is
+synthetic data, so the comparison should be repeated on real PureDrop data.
 
 ## API (Task 5)
 
