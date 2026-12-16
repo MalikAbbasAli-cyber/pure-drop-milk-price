@@ -3,6 +3,7 @@
 POST /predict takes the date to forecast and the most recent daily prices,
 builds the same features used in training (notebooks/03), and returns the
 predicted price from the saved model (models/model_best.pkl).
+POST /predict/features takes the engineered feature fields directly.
 """
 from datetime import date as Date
 from pathlib import Path
@@ -56,6 +57,38 @@ class PredictResponse(BaseModel):
     model: str
 
 
+class FeaturesRequest(BaseModel):
+    """The engineered features the model was trained on (see scripts/make_features.py)."""
+
+    day_num: int = Field(..., ge=0, description="Days since 2022-01-01")
+    month: int = Field(..., ge=1, le=12)
+    dayofweek: int = Field(..., ge=0, le=6, description="0 = Monday")
+    dayofyear: int = Field(..., ge=1, le=366)
+    sin_year: float = Field(..., ge=-1, le=1, description="sin(2*pi*dayofyear/365.25)")
+    cos_year: float = Field(..., ge=-1, le=1, description="cos(2*pi*dayofyear/365.25)")
+    lag_1: float = Field(..., gt=0, description="Price 1 day before")
+    lag_7: float = Field(..., gt=0, description="Price 7 days before")
+    lag_30: float = Field(..., gt=0, description="Price 30 days before")
+    roll_mean_7: float = Field(..., gt=0, description="Mean price of the previous 7 days")
+    roll_mean_30: float = Field(..., gt=0, description="Mean price of the previous 30 days")
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "day_num": 1765, "month": 11, "dayofweek": 6, "dayofyear": 305,
+                "sin_year": -0.9, "cos_year": 0.43,
+                "lag_1": 0.62, "lag_7": 0.621, "lag_30": 0.622,
+                "roll_mean_7": 0.621, "roll_mean_30": 0.622,
+            }
+        }
+    }
+
+
+class FeaturesResponse(BaseModel):
+    predicted_price: float
+    model: str
+
+
 def build_features(target_date: Date, recent_prices: list[float]) -> pd.DataFrame:
     """Rebuild the training features from a date and its preceding prices.
 
@@ -64,11 +97,11 @@ def build_features(target_date: Date, recent_prices: list[float]) -> pd.DataFram
     """
     p = np.asarray(recent_prices, dtype=float)
     ts = pd.Timestamp(target_date)
-    doy = ts.dayofyear
+    doy = ts.day_of_year
     row = {
         "day_num": (ts - BASE_DATE).days,
         "month": ts.month,
-        "dayofweek": ts.dayofweek,
+        "dayofweek": ts.day_of_week,
         "dayofyear": doy,
         "sin_year": np.sin(2 * np.pi * doy / 365.25),
         "cos_year": np.cos(2 * np.pi * doy / 365.25),
@@ -103,3 +136,11 @@ def predict(req: PredictRequest):
     X = build_features(req.date, req.recent_prices)
     pred = float(MODEL.predict(X)[0])
     return PredictResponse(date=req.date, predicted_price=round(pred, 4), model=MODEL_NAME)
+
+
+@app.post("/predict/features", response_model=FeaturesResponse)
+def predict_features(req: FeaturesRequest):
+    """Predict from the engineered feature fields directly (validated by pydantic)."""
+    X = pd.DataFrame([req.model_dump()])[FEATURES]
+    pred = float(MODEL.predict(X)[0])
+    return FeaturesResponse(predicted_price=round(pred, 4), model=MODEL_NAME)

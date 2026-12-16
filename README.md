@@ -168,39 +168,73 @@ synthetic data, so the comparison should be repeated on real PureDrop data.
 
 ## API (Task 5)
 
-Run locally:
+FastAPI service in `app/main.py`. It loads `models/model_best.pkl` once at startup,
+validates every request with pydantic, and returns the predicted price as JSON.
+
+**Live URL:** https://pure-drop-milk-price.onrender.com (interactive docs: `/docs`)
+
+The free Render plan puts the service to sleep after a period of inactivity, so the
+first request after a quiet spell can take 30-60 seconds.
+
+### Endpoints
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /health` | Service and model status |
+| `POST /predict` | Forecast the price for one date from the last 30 daily prices (the API builds the features) |
+| `POST /predict/features` | Predict from the engineered feature fields directly |
+
+### `POST /predict`
+Request body: `date` (day to forecast, `YYYY-MM-DD`) and `recent_prices` (daily prices
+before that date, oldest first, ending the day before; **at least 30 values**, all positive).
+```json
+{"date": "2026-11-12", "recent_prices": [0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624]}
+```
+Response:
+```json
+{"date": "2026-11-12", "predicted_price": 0.6261, "model": "Ridge"}
+```
+
+**Example curl** (bash, Git Bash, macOS, Linux):
+```bash
+curl -X POST https://pure-drop-milk-price.onrender.com/predict \
+  -H "Content-Type: application/json" \
+  -d '{"date": "2026-11-12", "recent_prices": [0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624]}'
+```
+
+**Example in Windows PowerShell:**
+```powershell
+$body = @{ date = "2026-11-12"; recent_prices = @(0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624, 0.62, 0.621, 0.622, 0.623, 0.624) } | ConvertTo-Json
+Invoke-RestMethod -Uri https://pure-drop-milk-price.onrender.com/predict -Method Post -ContentType "application/json" -Body $body
+```
+
+### `POST /predict/features`
+Request body: the 11 engineered features the model was trained on. Validation rules:
+`month` 1-12, `dayofweek` 0-6, `dayofyear` 1-366, `sin_year` / `cos_year` between -1 and 1,
+all prices greater than 0; a missing or out-of-range field returns HTTP 422.
+```bash
+curl -X POST https://pure-drop-milk-price.onrender.com/predict/features \
+  -H "Content-Type: application/json" \
+  -d '{"day_num": 1776, "month": 11, "dayofweek": 3, "dayofyear": 316, "sin_year": -0.6, "cos_year": 0.8, "lag_1": 0.624, "lag_7": 0.62, "lag_30": 0.62, "roll_mean_7": 0.622, "roll_mean_30": 0.622}'
+```
+Response: `{"predicted_price": 0.6315, "model": "Ridge"}`
+
+### Errors
+Fewer than 30 prices, a non-positive price, a malformed date or an out-of-range field
+returns HTTP 422 with a message saying what is wrong.
+
+### Run locally
 ```bash
 pip install -r requirements-api.txt
 uvicorn app.main:app --reload
 ```
-Open http://127.0.0.1:8000/docs for the interactive docs.
+Open http://127.0.0.1:8000/docs to try the endpoints. Tests: `pip install pytest httpx`
+then `pytest -q` (6 tests, including a check that the API rebuilds exactly the training features).
+Example client: `python scripts/example_request.py [base_url]`.
 
-| Endpoint | Purpose |
-|----------|---------|
-| `GET /health` | Service and model status |
-| `POST /predict` | Forecast the price for one date |
-
-`POST /predict` body:
-```json
-{
-  "date": "2026-11-01",
-  "recent_prices": [0.62, 0.63, "... at least 30 daily prices, oldest first, ending the day before `date`"]
-}
-```
-Response:
-```json
-{"date": "2026-11-01", "predicted_price": 0.6205, "model": "Ridge"}
-```
-The model uses lag and rolling-average features, so the caller supplies the
-last 30 daily prices; the service builds the same features as the training
-notebook. Fewer than 30 prices returns HTTP 422.
-
-Example client: `python scripts/example_request.py [base_url]`. Tests: `pytest -q`.
-
-**Live URL:** https://pure-drop-milk-price.onrender.com (interactive docs at `/docs`)
-
-The free Render plan puts the service to sleep after a period of inactivity, so the
-first request after a quiet spell can take 30-60 seconds.
+### Deployment
+Deployed on Render's free tier from this GitHub repository (`main` branch). The
+configuration is in `render.yaml` (build: `pip install -r requirements-api.txt`, start:
+`uvicorn app.main:app --host 0.0.0.0 --port $PORT`). Pushing to `main` redeploys automatically.
 
 ## Data note (important)
 The UCI "Milk Production" page linked in the brief is an HTML page, not a

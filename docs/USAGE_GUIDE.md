@@ -10,6 +10,7 @@ Interactive docs (try it in the browser): https://pure-drop-milk-price.onrender.
 |---|---|
 | `GET /health` | Confirms the service is up and shows the model name |
 | `POST /predict` | Forecast the price for one date |
+| `POST /predict/features` | Predict from the engineered feature fields directly (see the README for the field list) |
 
 ## 2. Calling `/predict`
 **Request body**
@@ -28,6 +29,14 @@ Interactive docs (try it in the browser): https://pure-drop-milk-price.onrender.
 ```
 
 **Errors:** fewer than 30 prices, a non-positive price, or a malformed date returns HTTP 422 with a message.
+
+### curl example
+```bash
+curl -X POST https://pure-drop-milk-price.onrender.com/predict \
+  -H "Content-Type: application/json" \
+  -d '{"date": "2026-11-12", "recent_prices": [... 30 or more daily prices ...]}'
+```
+A complete, copy-paste version with 30 prices is in the README.
 
 ### Python example
 ```python

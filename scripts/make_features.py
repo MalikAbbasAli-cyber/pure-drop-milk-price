@@ -17,7 +17,7 @@ df = df.sort_values("date").reset_index(drop=True)
 df["day_num"] = (df["date"] - df["date"].min()).dt.days
 df["month"] = df["date"].dt.month
 df["dayofweek"] = df["date"].dt.day_of_week
-df["dayofyear"] = df["date"].dt.dayofyear
+df["dayofyear"] = df["date"].dt.day_of_year
 df["sin_year"] = np.sin(2 * np.pi * df["dayofyear"] / 365.25)   # smooth yearly cycle
 df["cos_year"] = np.cos(2 * np.pi * df["dayofyear"] / 365.25)
 for k in (1, 7, 30):
