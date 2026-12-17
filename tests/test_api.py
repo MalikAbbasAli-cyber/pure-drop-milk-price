@@ -10,6 +10,9 @@ client = TestClient(app)
 def test_health():
     r = client.get("/health")
     assert r.status_code == 200 and r.json()["status"] == "ok"
+    body = r.json()
+    assert body["model_loaded"] is True          # the model file loaded at startup
+    assert body["n_features"] == len(FEATURES)
 
 
 def test_predict_matches_training_features():

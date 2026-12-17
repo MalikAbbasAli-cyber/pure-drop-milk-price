@@ -121,7 +121,7 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model": MODEL_NAME}
+    return {"status": "ok", "model": MODEL_NAME, "model_loaded": MODEL is not None, "n_features": len(FEATURES)}
 
 
 @app.post("/predict", response_model=PredictResponse)
