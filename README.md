@@ -3,8 +3,13 @@
 Machine learning project for PureDrop Dairy: forecasting milk selling prices
 end to end (data, model, FastAPI deployment).
 
+## Live API
+**https://pure-drop-milk-price.onrender.com**  (interactive docs: https://pure-drop-milk-price.onrender.com/docs)
+
+The free hosting plan sleeps when idle, so the first request after a quiet spell can take 30-60 seconds.
+
 ## Status
-**All 6 tasks complete.** Live API: https://pure-drop-milk-price.onrender.com
+**All 6 tasks complete.**
 
 | # | Task | Status |
 |---|------|--------|
@@ -16,23 +21,70 @@ end to end (data, model, FastAPI deployment).
 | 6 | Model card and hand-over | Done |
 
 ## Documentation
-- [Model card](docs/MODEL_CARD.md): what the model is, how it was evaluated, and its limits
-- [Usage guide](docs/USAGE_GUIDE.md): how to call the API, run locally, and retrain
-- [Hand-over](docs/HANDOVER.md): what is delivered, what PureDrop must do next
+- [Model card](MODEL_CARD.md): what the model is, how it was evaluated, and its limits
+- [Project summary (PDF)](Project_Summary.pdf): a short report of the whole project
+- [Usage guide](docs/USAGE_GUIDE.md): detailed guide to the API, local run and retraining
+- [Hand-over](docs/HANDOVER.md): what is delivered and what PureDrop must do next
+
+## Step-by-step usage guide
+This is how someone at PureDrop uses the live service, from the first check to retraining.
+
+**Step 1. Check that the service is up.** Open https://pure-drop-milk-price.onrender.com/health in a browser (or run `curl https://pure-drop-milk-price.onrender.com/health`). You should see:
+```json
+{"status": "ok", "model": "Ridge", "model_loaded": true, "n_features": 11}
+```
+If the service was idle, wait up to a minute and refresh.
+
+**Step 2. Collect the last 30 daily prices.** The model needs the 30 most recent daily prices before the day you want to forecast, oldest first, one value per day with no gaps, ending the day before the forecast date.
+
+**Step 3. Send a request to `/predict`.** Use any of these (the full copy-paste commands with 30 prices are in [API](#api-task-5) below):
+- **Browser, no code:** open https://pure-drop-milk-price.onrender.com/docs, click `POST /predict`, **Try it out**, paste your JSON, **Execute**.
+- **curl** (bash, Git Bash, macOS, Linux) or **PowerShell**: see the examples below.
+- **Python:**
+```python
+import requests
+prices = [...]   # your last 30+ daily prices, oldest first
+r = requests.post("https://pure-drop-milk-price.onrender.com/predict",
+                  json={"date": "2026-11-12", "recent_prices": prices}, timeout=90)
+print(r.json())
+```
+
+**Step 4. Read the answer.** The response gives the forecast price for that date:
+```json
+{"date": "2026-11-12", "predicted_price": 0.6261, "model": "Ridge"}
+```
+
+**Step 5. If you get HTTP 422,** the request was rejected: fewer than 30 prices, a non-positive price, or a malformed date. The message in the response says which.
+
+**Step 6. Run it on your own machine (optional).**
+```bash
+pip install -r requirements-api.txt
+uvicorn app.main:app --reload
+```
+then open http://127.0.0.1:8000/docs.
+
+**Step 7. Retrain on PureDrop's real data.** Replace `data/milk_prices.csv` (columns `date`, `price`, one row per day), then run `python scripts/make_features.py` and `python scripts/compare_models.py`. Check the new scores, update [MODEL_CARD.md](MODEL_CARD.md) (the test `pytest -q` fails if the card and the model disagree), and push to `main`; the live service redeploys automatically.
 
 ## Project structure
 ```
 pure-drop-milk-price/
 ├── README.md
+├── MODEL_CARD.md              # model card (Task 6)
+├── Project_Summary.pdf        # short project report (Task 6)
 ├── requirements.txt
 ├── .gitignore
 ├── data/
 │   ├── milk_prices.csv        # clean copy: columns date, price
-│   └── milk_prices_fe.csv     # Task 3: with lag_1, ma_7, day_of_week, month
+│   ├── milk_prices_fe.csv     # Task 3: with lag_1, ma_7, day_of_week, month
+│   └── milk_features.csv      # 11 engineered features (made by make_features.py)
 ├── app/
-│   └── main.py                # FastAPI service (/health, /predict)
+│   └── main.py                # FastAPI service (/health, /predict, /predict/features)
 ├── tests/
-│   └── test_api.py            # API tests
+│   ├── test_api.py            # API tests
+│   └── test_model_card.py     # checks MODEL_CARD.md numbers match the saved model
+├── docs/
+│   ├── USAGE_GUIDE.md
+│   └── HANDOVER.md
 ├── requirements-api.txt       # minimal deps for deployment
 ├── render.yaml                # Render deployment config
 ├── models/
@@ -56,14 +108,19 @@ pure-drop-milk-price/
     └── 04_model_comparison.ipynb      # compare regressors, save best model
 ```
 
-## How to run
+## How to run the project
 ```bash
 python -m venv .venv
 .venv\Scripts\activate          # Windows  (Mac/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
-python scripts/download_data.py
-jupyter notebook notebooks/01_eda.ipynb
+python scripts/download_data.py      # data/milk_prices.csv
+python scripts/train_baseline.py     # Task 2
+python scripts/feature_engineering.py  # Task 3
+python scripts/make_features.py
+python scripts/compare_models.py     # Task 4: saves models/model_best.pkl
+pip install pytest httpx && pytest -q
 ```
+Open the notebooks in VS Code (select the `.venv` kernel) and use **Run All**, or run `pip install notebook` and `jupyter notebook`.
 
 ## What the notebook shows
 - Shape, column types and missing values

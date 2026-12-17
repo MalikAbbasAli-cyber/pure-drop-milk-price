@@ -10,7 +10,7 @@
 | Trained model (pickle) | `models/model_best.pkl` |
 | FastAPI service with `/predict` | `app/main.py` |
 | Live deployment | https://pure-drop-milk-price.onrender.com |
-| Model card | `docs/MODEL_CARD.md` |
+| Model card | `MODEL_CARD.md` |
 | Usage guide | `docs/USAGE_GUIDE.md` |
 
 ## How it works, in short
